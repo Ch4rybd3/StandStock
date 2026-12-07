@@ -43,7 +43,9 @@ import fr.standstock.ui.components.HorizontalBars
 import fr.standstock.ui.components.KpiCard
 import fr.standstock.ui.components.PeriodChips
 import fr.standstock.ui.components.ProductImage
+import fr.standstock.ui.components.SalesFilterBar
 import fr.standstock.ui.components.ScreenHeader
+import fr.standstock.ui.components.isCompact
 import fr.standstock.ui.components.SectionCard
 import fr.standstock.ui.components.StockBadge
 import fr.standstock.ui.theme.Forest
@@ -68,17 +70,16 @@ fun DashboardScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Bilan", subtitle)
-        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            PeriodChips(filter.period, { vm.setFilter(filter.copy(period = it)) }, Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(8.dp))
-            EventFilter(events, filter.eventId, { vm.setFilter(filter.copy(eventId = it)) })
-        }
+        SalesFilterBar(
+            filter.period, { vm.setFilter(filter.copy(period = it)) },
+            events, filter.eventId, { vm.setFilter(filter.copy(eventId = it)) },
+        )
         Spacer(Modifier.height(16.dp))
 
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (isCompact()) 12.dp else 20.dp)) {
             val cols = when {
                 maxWidth >= 1000.dp -> 4
-                maxWidth >= 560.dp -> 2
+                maxWidth >= 360.dp -> 2
                 else -> 1
             }
             val twoPanels = maxWidth >= 840.dp

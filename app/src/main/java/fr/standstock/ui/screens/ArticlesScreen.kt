@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,7 @@ import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.EmptyState
 import fr.standstock.ui.components.ProductImage
 import fr.standstock.ui.components.ScreenHeader
+import fr.standstock.ui.components.isCompact
 import fr.standstock.ui.components.StockBadge
 import fr.standstock.ui.theme.StockLow
 import fr.standstock.ui.theme.StockOut
@@ -112,6 +115,8 @@ fun ArticlesScreen(vm: AppViewModel) {
             }
     }
     val stockValue = products.filter { it.active }.sumOf { it.priceCents * it.stock }
+    val compact = isCompact()
+    val hPad = if (compact) 16.dp else 20.dp
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
@@ -129,16 +134,21 @@ fun ArticlesScreen(vm: AppViewModel) {
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val searchField = @Composable { m: Modifier ->
             OutlinedTextField(
                 query, { query = it }, placeholder = { Text("Nom ou référence…") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, null) } },
-                singleLine = true, shape = CircleShape, modifier = Modifier.width(260.dp),
+                singleLine = true, shape = CircleShape, modifier = m,
             )
+        }
+        if (compact) searchField(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = if (compact) 4.dp else 0.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!compact) searchField(Modifier.width(260.dp))
             StockFilter.entries.forEach { f ->
                 FilterChip(
                     stockFilter == f, { stockFilter = f }, label = { Text(f.label) },
@@ -147,7 +157,7 @@ fun ArticlesScreen(vm: AppViewModel) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = if (compact) 2.dp else 6.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterChip(catFilter == null, { catFilter = null }, label = { Text("Toutes catégories") })
@@ -173,10 +183,10 @@ fun ArticlesScreen(vm: AppViewModel) {
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(340.dp),
-                contentPadding = PaddingValues(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                columns = GridCells.Adaptive(if (compact) 300.dp else 340.dp),
+                contentPadding = PaddingValues(if (compact) 12.dp else 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 items(visible, key = { it.id }) { p ->
@@ -270,21 +280,25 @@ private fun ProductEditor(
     val priceCents = Money.parse(price)
     val valid = name.isNotBlank() && priceCents != null
     val cat = categories.firstOrNull { it.id == categoryId }
+    val compact = isCompact()
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.widthIn(max = 820.dp).fillMaxWidth(0.94f).padding(vertical = 24.dp),
+            shape = if (compact) RectangleShape else MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface,
+            // Téléphone : plein écran ; tablette : fenêtre centrée
+            modifier = if (compact) Modifier.fillMaxSize()
+            else Modifier.widthIn(max = 820.dp).fillMaxWidth(0.94f).padding(vertical = 24.dp),
         ) {
-            Column(Modifier.padding(24.dp)) {
+            Column(Modifier.padding(if (compact) 16.dp else 24.dp)) {
                 Text(if (isNew) "Nouvel article" else "Modifier l'article", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(16.dp))
-                BoxWithConstraints {
+                Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
+                BoxWithConstraints(if (compact) Modifier.weight(1f) else Modifier.weight(1f, fill = false)) {
                     val twoCols = maxWidth >= 600.dp
                     val photo = @Composable {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
-                                Modifier.size(200.dp).clip(MaterialTheme.shapes.large).clickable {
+                                Modifier.size(if (compact) 150.dp else 200.dp).clip(MaterialTheme.shapes.large).clickable {
                                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 },
                             ) {
@@ -304,7 +318,11 @@ private fun ProductEditor(
                         }
                     }
                     val fields = @Composable {
-                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // Sur tablette les champs défilent seuls ; sur téléphone tout l'écran défile
+                        Column(
+                            if (twoCols) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             OutlinedTextField(name, { name = it }, label = { Text("Nom *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedTextField(
@@ -343,19 +361,23 @@ private fun ProductEditor(
                             OutlinedTextField(description, { description = it }, label = { Text("Description / notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                         }
                     }
-                    if (twoCols) Row { photo(); Spacer(Modifier.width(20.dp)); Box(Modifier.weight(1f).height(440.dp)) { fields() } }
-                    else Column { photo(); Spacer(Modifier.height(12.dp)); Box(Modifier.height(380.dp)) { fields() } }
+                    if (twoCols) Row { photo(); Spacer(Modifier.width(20.dp)); Box(Modifier.weight(1f).heightIn(max = 440.dp)) { fields() } }
+                    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                        photo(); Spacer(Modifier.height(12.dp)); fields()
+                    }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!isNew) TextButton({ confirmDelete = true }) {
-                        Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.width(4.dp))
+                        if (!compact) {
+                            Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Text("Supprimer", color = MaterialTheme.colorScheme.error)
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onDismiss) { Text("Annuler") }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(if (compact) 4.dp else 8.dp))
                     Button(
                         enabled = valid,
                         onClick = {

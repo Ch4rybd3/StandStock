@@ -3,6 +3,8 @@ package fr.standstock.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import fr.standstock.data.MarketEvent
 import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.ScreenHeader
+import fr.standstock.ui.components.isCompact
 import fr.standstock.ui.components.SectionCard
 import fr.standstock.ui.components.findActivity
 import fr.standstock.ui.components.fmtDate
@@ -77,7 +80,7 @@ import java.util.Locale
 fun ReglagesScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("Réglages")
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (isCompact()) 12.dp else 20.dp)) {
             if (maxWidth >= 900.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -181,6 +184,7 @@ private fun EventsSection(vm: AppViewModel) {
 }
 
 // ── SumUp ─────────────────────────────────────────────────────────────────
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SumUpSection(vm: AppViewModel) {
     val state by vm.sumup.collectAsState()
@@ -236,7 +240,7 @@ private fun SumUpSection(vm: AppViewModel) {
             TextButton({ vm.setAffiliateKey(key) }) { Text("Enregistrer la clé") }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             if (!state.loggedIn) {
                 Button({ vm.setAffiliateKey(key); activity?.let(vm::sumUpLogin) }, enabled = key.isNotBlank()) {
                     Icon(Icons.Outlined.Login, null); Spacer(Modifier.width(6.dp)); Text("Se connecter")
@@ -261,6 +265,7 @@ private fun SumUpSection(vm: AppViewModel) {
 }
 
 // ── Sauvegarde ────────────────────────────────────────────────────────────
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BackupSection(vm: AppViewModel) {
     val last by vm.lastBackupAt.collectAsState()
@@ -286,7 +291,7 @@ private fun BackupSection(vm: AppViewModel) {
             color = if (last == 0L || System.currentTimeMillis() - last > 7 * 86_400_000L) MaterialTheme.colorScheme.tertiary else StockOk,
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({
                 val stamp = SimpleDateFormat("yyyy-MM-dd_HH'h'mm", Locale.FRANCE).format(Date())
                 exportLauncher.launch("standstock-sauvegarde-$stamp.zip")

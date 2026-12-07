@@ -59,7 +59,9 @@ import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.EmptyState
 import fr.standstock.ui.components.EventFilter
 import fr.standstock.ui.components.PeriodChips
+import fr.standstock.ui.components.SalesFilterBar
 import fr.standstock.ui.components.ScreenHeader
+import fr.standstock.ui.components.isCompact
 import fr.standstock.ui.components.fmtDay
 import fr.standstock.ui.components.fmtTime
 import java.text.SimpleDateFormat
@@ -80,6 +82,7 @@ fun VentesScreen(vm: AppViewModel) {
     val paid = sales.filter { it.status == SaleStatus.PAID }
     val byDay = sales.groupBy { fmtDay(it.createdAt) }
     val eventNames = events.associate { it.id to it.name }
+    val compact = isCompact()
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Ventes", "${paid.size} ventes · ${Money.fmt(paid.sumOf { it.totalCents })}") {
@@ -91,17 +94,16 @@ fun VentesScreen(vm: AppViewModel) {
                 enabled = sales.isNotEmpty(),
             ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(6.dp)); Text("Exporter (CSV)") }
         }
-        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            PeriodChips(filter.period, { vm.setFilter(filter.copy(period = it)) }, Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(8.dp))
-            EventFilter(events, filter.eventId, { vm.setFilter(filter.copy(eventId = it)) })
-        }
+        SalesFilterBar(
+            filter.period, { vm.setFilter(filter.copy(period = it)) },
+            events, filter.eventId, { vm.setFilter(filter.copy(eventId = it)) },
+        )
 
         if (sales.isEmpty()) {
             EmptyState("🧾", "Aucune vente sur cette période", "Les ventes encaissées en caisse apparaîtront ici.", Modifier.align(Alignment.CenterHorizontally))
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(if (compact) 12.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {

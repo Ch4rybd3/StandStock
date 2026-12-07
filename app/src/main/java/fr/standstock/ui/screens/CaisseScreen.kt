@@ -134,43 +134,67 @@ fun CaisseScreen(vm: AppViewModel) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val split = maxWidth >= 760.dp
+        val compact = maxWidth < 600.dp
         val cartWidth = if (maxWidth >= 1100.dp) 400.dp else 340.dp
         Row(Modifier.fillMaxSize()) {
             // ── Catalogue ──────────────────────────────────────────────────
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Caisse", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Event, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                activeEvent?.name ?: "Aucun marché sélectionné",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                val searchField = @Composable { m: Modifier ->
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
                         placeholder = { Text("Rechercher…") },
                         leadingIcon = { Icon(Icons.Outlined.Search, null) },
                         trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, null) } },
-                        singleLine = true, shape = CircleShape,
-                        modifier = Modifier.width(if (split) 260.dp else 180.dp),
+                        singleLine = true, shape = CircleShape, modifier = m,
                     )
-                    Spacer(Modifier.width(10.dp))
+                }
+                val titleBlock = @Composable { m: Modifier ->
+                    Column(m) {
+                        Text(
+                            "Caisse", color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                            style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Event, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                activeEvent?.name ?: "Aucun marché sélectionné",
+                                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                val scanButton = @Composable {
                     Button(
                         onClick = openScanner,
-                        modifier = Modifier.height(56.dp),
+                        modifier = Modifier.height(if (compact) 48.dp else 56.dp),
                         shape = MaterialTheme.shapes.large,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                     ) {
                         Icon(Icons.Outlined.QrCodeScanner, null)
-                        if (split) { Spacer(Modifier.width(8.dp)); Text("Scanner") }
+                        Spacer(Modifier.width(8.dp)); Text("Scanner")
+                    }
+                }
+                if (compact) {
+                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            titleBlock(Modifier.weight(1f))
+                            Spacer(Modifier.width(8.dp))
+                            scanButton()
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        searchField(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        titleBlock(Modifier.weight(1f))
+                        searchField(Modifier.width(260.dp))
+                        Spacer(Modifier.width(10.dp))
+                        scanButton()
                     }
                 }
                 CategoryChips(categories, catFilter) { catFilter = it }
@@ -183,10 +207,10 @@ fun CaisseScreen(vm: AppViewModel) {
                     )
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(160.dp),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = if (split) 20.dp else 100.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        columns = GridCells.Adaptive(if (compact) 140.dp else 160.dp),
+                        contentPadding = PaddingValues(start = if (compact) 12.dp else 20.dp, end = if (compact) 12.dp else 20.dp, top = 8.dp, bottom = if (split) 20.dp else 100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         items(visible, key = { it.id }) { p ->

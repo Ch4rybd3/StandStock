@@ -78,6 +78,7 @@ import fr.standstock.print.LabelSize
 import fr.standstock.print.LabelsPrintAdapter
 import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.ProductImage
+import fr.standstock.ui.components.isCompact
 
 /**
  * Préparation d'une planche d'étiquettes QR (A4) : choix des articles et/ou des gammes de prix,
@@ -110,16 +111,22 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
     }
     val pages = LabelRenderer.pageCount(labels, labelSize)
     val currentPage = page.coerceIn(0, (pages - 1).coerceAtLeast(0))
+    val compact = isCompact()
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 // ── En-tête ────────────────────────────────────────────────
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.QrCode2, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(32.dp))
-                    Spacer(Modifier.width(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!compact) {
+                        Icon(Icons.Outlined.QrCode2, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(32.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
                     Column(Modifier.weight(1f)) {
-                        Text("Étiquettes QR", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Étiquettes QR", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                         Text(
                             "${labels.size} étiquette(s) · $pages page(s) A4",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -128,8 +135,8 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
                     Button(
                         onClick = { LabelsPrintAdapter.print(context, labels, labelSize) },
                         enabled = labels.isNotEmpty(),
-                    ) { Icon(Icons.Outlined.Print, null); Spacer(Modifier.width(6.dp)); Text("Imprimer / PDF") }
-                    Spacer(Modifier.width(8.dp))
+                    ) { Icon(Icons.Outlined.Print, null); Spacer(Modifier.width(6.dp)); Text(if (compact) "Imprimer" else "Imprimer / PDF") }
+                    Spacer(Modifier.width(if (compact) 0.dp else 8.dp))
                     IconButton(onClose) { Icon(Icons.Outlined.Close, "Fermer") }
                 }
 
@@ -137,12 +144,12 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
                     val wide = maxWidth >= 840.dp
                     val selection = @Composable { m: Modifier ->
                         Column(m) {
-                            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-                                Tab(tab == 0, { tab = 0 }, text = { Text("Articles") })
+                            TabRow(selectedTabIndex = tab.coerceAtMost(1), containerColor = Color.Transparent) {
+                                Tab(tab != 1, { tab = 0 }, text = { Text("Articles") })
                                 Tab(tab == 1, { tab = 1 }, text = { Text("Gammes de prix") })
                             }
-                            if (tab == 0) ProductSelection(active, catById, productCopies)
-                            else TagSelection(tags, catById, tagCopies, onEdit = { editingTag = it })
+                            if (tab == 1) TagSelection(tags, catById, tagCopies, onEdit = { editingTag = it })
+                            else ProductSelection(active, catById, productCopies)
                         }
                     }
                     val preview = @Composable { m: Modifier ->
@@ -192,8 +199,17 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
                         selection(Modifier.weight(1f).fillMaxHeight())
                         preview(Modifier.weight(1f).fillMaxHeight())
                     } else Column(Modifier.fillMaxSize()) {
-                        selection(Modifier.weight(1f).fillMaxWidth())
-                        preview(Modifier.weight(1f).fillMaxWidth())
+                        // Téléphone / portrait : un onglet par étape, l'aperçu en plein écran
+                        TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
+                            Tab(tab == 0, { tab = 0 }, text = { Text("Articles", maxLines = 1) })
+                            Tab(tab == 1, { tab = 1 }, text = { Text("Gammes", maxLines = 1) })
+                            Tab(tab == 2, { tab = 2 }, text = { Text("Aperçu (${labels.size})", maxLines = 1) })
+                        }
+                        when (tab) {
+                            0 -> ProductSelection(active, catById, productCopies)
+                            1 -> TagSelection(tags, catById, tagCopies, onEdit = { editingTag = it })
+                            else -> preview(Modifier.fillMaxSize())
+                        }
                     }
                 }
             }
@@ -233,7 +249,7 @@ private fun ProductSelection(products: List<Product>, catById: Map<Long, Categor
         OutlinedTextField(query, { query = it }, placeholder = { Text("Rechercher…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton({ visible.forEach { copies[it.id] = 1 } }) { Text("1 par article") }
-            TextButton({ visible.forEach { copies[it.id] = it.stock } }) { Text("1 par pièce en stock") }
+            TextButton({ visible.forEach { copies[it.id] = it.stock } }) { Text("1 par pièce") }
             TextButton({ visible.forEach { copies.remove(it.id) } }) { Text("Aucun") }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
