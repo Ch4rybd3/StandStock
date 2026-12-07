@@ -134,6 +134,7 @@ fun CaisseScreen(vm: AppViewModel) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val split = maxWidth >= 760.dp
+        val cartWidth = if (maxWidth >= 1100.dp) 400.dp else 340.dp
         Row(Modifier.fillMaxSize()) {
             // ── Catalogue ──────────────────────────────────────────────────
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -199,7 +200,7 @@ fun CaisseScreen(vm: AppViewModel) {
             // ── Panier (tablette) ──────────────────────────────────────────
             if (split) {
                 Surface(
-                    Modifier.width(if (maxWidth >= 1100.dp) 400.dp else 340.dp).fillMaxHeight().padding(12.dp),
+                    Modifier.width(cartWidth).fillMaxHeight().padding(12.dp),
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 3.dp,

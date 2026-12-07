@@ -107,7 +107,7 @@ class Repository(private val context: Context) {
         db.transaction {
             execSQL(
                 "UPDATE products SET stock = MAX(0, stock + ?), updated_at = ? WHERE id = ?",
-                arrayOf(delta, now(), productId)
+                arrayOf<Any?>(delta, now(), productId)
             )
             insertMove(this, productId, delta, reason, null)
         }
@@ -207,7 +207,7 @@ class Repository(private val context: Context) {
                 if (l.productId != null) {
                     execSQL(
                         "UPDATE products SET stock = MAX(0, stock - ?), updated_at = ? WHERE id = ?",
-                        arrayOf(l.qty, now(), l.productId)
+                        arrayOf<Any?>(l.qty, now(), l.productId)
                     )
                     insertMove(this, l.productId, -l.qty, "SALE", saleId)
                 }
@@ -225,7 +225,7 @@ class Repository(private val context: Context) {
             sale.items.filter { it.productId != null }.forEach { item ->
                 execSQL(
                     "UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?",
-                    arrayOf(item.qty, now(), item.productId)
+                    arrayOf<Any?>(item.qty, now(), item.productId)
                 )
                 insertMove(this, item.productId!!, item.qty, "CANCEL", sale.id)
             }
