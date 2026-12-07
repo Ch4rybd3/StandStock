@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.StandStock" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#FBF7EF</item>
+        <item name="android:navigationBarColor">#FBF7EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/parchment</item>
+    </style>
+</resources>

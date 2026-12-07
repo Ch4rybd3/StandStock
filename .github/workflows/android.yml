@@ -1,0 +1,63 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: current
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.STANDSTOCK_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/standstock.jks"
+            echo "STANDSTOCK_KEYSTORE=$RUNNER_TEMP/standstock.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pas de clé de signature : APK signé avec la clé de debug (les mises à jour devront être désinstallées/réinstallées)."
+          fi
+
+      - name: Compilation
+        env:
+          STANDSTOCK_STORE_PASSWORD: ${{ secrets.STANDSTOCK_STORE_PASSWORD }}
+          STANDSTOCK_KEY_ALIAS: ${{ secrets.STANDSTOCK_KEY_ALIAS }}
+          STANDSTOCK_KEY_PASSWORD: ${{ secrets.STANDSTOCK_KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Renommer l'APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk "dist/StandStock-1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StandStock-apk
+          path: dist/*.apk
+
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" dist/*.apk \
+            --title "StandStock 1.0.${{ github.run_number }}" \
+            --notes "APK prêt à installer sur la tablette (Android 8+). Commit ${GITHUB_SHA::7}." \
+            --latest

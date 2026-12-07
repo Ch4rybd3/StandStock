@@ -1,0 +1,10 @@
+{
+  "products": [
+    { "reference": "MIN-001", "nom": "Maison champignon miniature", "prix": 18.0, "stock": 6, "categorie": "Miniatures", "description": "Résine peinte à la main" },
+    { "reference": "MIN-002", "nom": "Lanterne des fées", "prix": 24.5, "stock": 3, "categorie": "Miniatures" },
+    { "reference": "BN-001", "nom": "Boule de Noël forêt enneigée", "prix": 12.0, "stock": 10, "categorie": "Boules de Noël" },
+    { "reference": "BN-002", "nom": "Boule de Noël renard doré", "prix": 14.0, "stock": 8, "categorie": "Boules de Noël" },
+    { "reference": "AIM-001", "nom": "Aimant hérisson", "prix": 5.0, "stock": 25, "categorie": "Aimants" },
+    { "reference": "AIM-002", "nom": "Aimant champignon rouge", "prix": 5.0, "stock": 30, "categorie": "Aimants" }
+  ]
+}
