@@ -27,6 +27,18 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
+      - name: Diagnostic des secrets (présence seulement, jamais la valeur)
+        env:
+          S1: ${{ secrets.STANDSTOCK_KEYSTORE_B64 }}
+          S2: ${{ secrets.STANDSTOCK_STORE_PASSWORD }}
+          S3: ${{ secrets.STANDSTOCK_KEY_PASSWORD }}
+          S4: ${{ secrets.STANDSTOCK_KEY_ALIAS }}
+        run: |
+          for v in "S1:STANDSTOCK_KEYSTORE_B64" "S2:STANDSTOCK_STORE_PASSWORD" "S3:STANDSTOCK_KEY_PASSWORD" "S4:STANDSTOCK_KEY_ALIAS"; do
+            var=${v%%:*}; name=${v#*:}
+            if [ -n "${!var}" ]; then echo "OK      $name"; else echo "ABSENT  $name"; fi
+          done
+
       - name: Clé de signature
         env:
           KEYSTORE_B64: ${{ secrets.STANDSTOCK_KEYSTORE_B64 }}
