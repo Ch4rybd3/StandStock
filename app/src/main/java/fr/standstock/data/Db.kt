@@ -15,14 +15,15 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createPriceTags(db)
+        if (oldVersion < 3) upgradeTo3(db)
     }
 
     companion object {
         const val NAME = "standstock.db"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Tables dans l'ordre d'insertion (utilisé par la sauvegarde). */
-        val TABLES = listOf("categories", "events", "products", "sales", "sale_items", "stock_moves", "price_tags")
+        val TABLES = listOf("categories", "events", "products", "sales", "sale_items", "stock_moves", "price_tags", "settings")
 
         fun createSchema(db: SQLiteDatabase) {
             db.execSQL(
@@ -92,6 +93,7 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION
                     created_at INTEGER NOT NULL)"""
             )
             createPriceTags(db)
+            upgradeTo3(db)
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(created_at)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_items_sale ON sale_items(sale_id)")
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_foreign ON sales(foreign_id)")
@@ -106,6 +108,24 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION
                     price_cents INTEGER NOT NULL,
                     category_id INTEGER)"""
             )
+        }
+
+        /** v3 : tarif marché (produits + gammes), type d'événement, réglages sauvegardés avec les données. */
+        fun upgradeTo3(db: SQLiteDatabase) {
+            addColumn(db, "products", "market_price_cents INTEGER")
+            addColumn(db, "price_tags", "market_price_cents INTEGER")
+            addColumn(db, "events", "tariff TEXT NOT NULL DEFAULT 'STANDARD'")
+            db.execSQL("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
+        }
+
+        private fun addColumn(db: SQLiteDatabase, table: String, def: String) {
+            val col = def.substringBefore(' ')
+            val exists = db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                var found = false
+                while (c.moveToNext()) if (c.getString(c.getColumnIndexOrThrow("name")) == col) found = true
+                found
+            }
+            if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $def")
         }
 
         private fun seed(db: SQLiteDatabase) {

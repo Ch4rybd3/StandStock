@@ -14,10 +14,18 @@ import fr.standstock.data.Money
 /** Une étiquette à imprimer. */
 data class Label(
     val title: String,
-    val priceCents: Long,
+    val priceText: String?,   // null = étiquette sans prix
     val payload: String,
     val subtitle: String? = null,
 )
+
+/** Prix imprimé sur les étiquettes. Le QR, lui, ne contient jamais le prix. */
+enum class LabelPriceMode(val label: String) {
+    NONE("Sans prix"),
+    STANDARD("Prix salon"),
+    MARKET("Prix marché"),
+    BOTH("Les deux"),
+}
 
 /** Formats d'étiquettes sur une feuille A4 (portrait). */
 enum class LabelSize(val label: String, val cols: Int, val rows: Int) {
@@ -113,7 +121,7 @@ object LabelRenderer {
             titlePaint.textSize = titleSize
             subPaint.textSize = subSize
 
-            val textBlock = priceSize + titleSize * 2.3f + (if (label.subtitle != null) subSize * 1.2f else 0f)
+            val textBlock = (if (label.priceText != null) priceSize else 0f) + titleSize * 2.3f + (if (label.subtitle != null) subSize * 1.2f else 0f)
             val qrSide = minOf(cellW - 2 * pad, cellH - 2 * pad - textBlock)
             val qrTop = y + pad
             drawQr(canvas, label.payload, cx - qrSide / 2, qrTop, qrSide, ink)
@@ -125,7 +133,11 @@ object LabelRenderer {
             if (label.subtitle != null) {
                 canvas.drawText(ellipsize(label.subtitle, subPaint, cellW - 2 * pad), cx, ty, subPaint)
             }
-            canvas.drawText(Money.fmt(label.priceCents), cx, y + cellH - pad, pricePaint)
+            label.priceText?.let { txt ->
+                // "Salon 12 € · Marché 10 €" peut être long : on réduit la taille si besoin
+                while (pricePaint.measureText(txt) > cellW - 2 * pad && pricePaint.textSize > 6f) pricePaint.textSize -= 0.5f
+                canvas.drawText(txt, cx, y + cellH - pad, pricePaint)
+            }
         }
     }
 

@@ -15,7 +15,7 @@ import org.json.JSONObject
  * Format attendu (clés en français ou en anglais) :
  * {
  *   "products": [
- *     { "reference": "BN-001", "nom": "Boule sapin doré", "prix": 12.5, "stock": 4,
+ *     { "reference": "BN-001", "nom": "Boule sapin doré", "prix": 12.5, "prix_marche": 10, "stock": 4,
  *       "categorie": "Boules de Noël", "description": "...", "id_externe": "wc-123" }
  *   ]
  * }
@@ -24,6 +24,7 @@ data class CatalogItem(
     val reference: String,
     val name: String,
     val priceCents: Long?,
+    val marketPriceCents: Long? = null,
     val stock: Int?,
     val category: String?,
     val description: String?,
@@ -53,7 +54,8 @@ class JsonFileCatalogSource(private val context: Context, private val uri: Uri) 
                 CatalogItem(
                     reference = s("reference", "sku", "ref").orEmpty(),
                     name = name,
-                    priceCents = s("price", "prix")?.let { Money.parse(it) },
+                    priceCents = s("price", "prix", "prix_salon")?.let { Money.parse(it) },
+                    marketPriceCents = s("market_price", "prix_marche")?.let { Money.parse(it) },
                     stock = s("stock", "quantite", "quantity")?.toDoubleOrNull()?.toInt(),
                     category = s("category", "categorie"),
                     description = s("description"),
@@ -97,6 +99,7 @@ object CatalogImporter {
                     Product(
                         sku = item.reference, name = item.name, description = item.description.orEmpty(),
                         categoryId = categoryId(item.category), priceCents = item.priceCents,
+                        marketPriceCents = item.marketPriceCents,
                         stock = item.stock ?: 0, externalId = item.externalId,
                     )
                 )
@@ -109,6 +112,7 @@ object CatalogImporter {
                         description = item.description ?: existing.description,
                         categoryId = if (item.category != null) categoryId(item.category) else existing.categoryId,
                         priceCents = item.priceCents ?: existing.priceCents,
+                        marketPriceCents = item.marketPriceCents ?: existing.marketPriceCents,
                         stock = if (updateStock && item.stock != null) item.stock else existing.stock,
                         externalId = item.externalId ?: existing.externalId,
                     )

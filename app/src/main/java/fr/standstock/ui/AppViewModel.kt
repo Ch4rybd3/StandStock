@@ -20,6 +20,11 @@ import fr.standstock.data.PendingPayment
 import fr.standstock.data.PriceTag
 import fr.standstock.data.QrPayload
 import fr.standstock.data.ScanTarget
+import fr.standstock.data.ShopInfo
+import fr.standstock.data.Tariff
+import fr.standstock.print.ReceiptOptions
+import fr.standstock.print.ReceiptPdf
+import java.io.File
 import fr.standstock.data.Product
 import fr.standstock.data.Sale
 import fr.standstock.data.SalesFilter
@@ -45,7 +50,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** Confirmation affichée après un encaissement réussi. */
-data class SaleDone(val totalCents: Long, val method: PayMethod, val changeCents: Long? = null)
+data class SaleDone(val totalCents: Long, val method: PayMethod, val changeCents: Long? = null, val saleId: Long? = null)
 
 /** Retour visuel/sonore d'un scan en caisse. */
 data class ScanFeedback(val ok: Boolean, val message: String, val at: Long = System.currentTimeMillis())
@@ -78,6 +83,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _activeEventId = MutableStateFlow(prefs.activeEventId)
     val activeEventId: StateFlow<Long?> = _activeEventId.asStateFlow()
+
+    /** Tarif appliqué en caisse : celui du marché/salon sélectionné (Salon par défaut). */
+    val activeTariff: StateFlow<Tariff> = combine(events, _activeEventId) { ev, id ->
+        ev.firstOrNull { it.id == id }?.tariff ?: Tariff.STANDARD
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Tariff.STANDARD)
+
+    val shopInfo: StateFlow<ShopInfo> = repo.version.map { repo.shopInfo() }
+        .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, ShopInfo())
 
     /** Filtre partagé par les écrans Ventes et Tableau de bord. */
     private val _filter = MutableStateFlow(SalesFilter())
@@ -148,7 +161,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val catName = categories.value.firstOrNull { it.id == p.categoryId }?.name
         _cart.update { lines ->
             if (lines.any { it.productId == p.id }) lines.map { if (it.productId == p.id) it.copy(qty = it.qty + 1) else it }
-            else lines + CartLine("p${p.id}", p.id, p.name, p.priceCents, 1, catName)
+            else lines + CartLine("p${p.id}", p.id, p.name, p.priceFor(activeTariff.value), 1, catName)
         }
         if (_sumup.value.loggedIn) SumUpGateway.prepareForCheckout()
         return null
@@ -177,6 +190,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ?: return ScanFeedback(false, "Aucun article avec la référence ${target.code}")
                 feedbackFor(p)
             }
+            is ScanTarget.TagRef -> {
+                val t = priceTags.value.firstOrNull { it.id == target.id }
+                    ?: return ScanFeedback(false, "Gamme de prix introuvable (supprimée ou autre tablette)")
+                val catName = t.categoryId?.let { id -> categories.value.firstOrNull { it.id == id }?.name }
+                val price = t.priceFor(activeTariff.value)
+                addPriceLine(price, t.label, catName)
+                ScanFeedback(true, "+1 ${t.label} — ${Money.fmt(price)}")
+            }
             is ScanTarget.PriceRef -> {
                 val catName = target.categoryId?.let { id -> categories.value.firstOrNull { it.id == id }?.name }
                 addPriceLine(target.priceCents, target.label, catName)
@@ -187,7 +208,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun feedbackFor(p: Product): ScanFeedback =
         tryAddProduct(p)?.let { ScanFeedback(false, it) }
-            ?: ScanFeedback(true, "+1 ${p.name} — ${Money.fmt(p.priceCents)}")
+            ?: ScanFeedback(true, "+1 ${p.name} — ${Money.fmt(p.priceFor(activeTariff.value))}")
 
     fun addFreeAmount(label: String, cents: Long) {
         if (cents <= 0) return
@@ -222,11 +243,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lines = _cart.value
         val disc = _discount.value
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val id = withContext(Dispatchers.IO) {
                 repo.recordSale(lines, disc, PayMethod.CASH, null, "CASH-${UUID.randomUUID()}", _activeEventId.value)
             }
             clearCart()
-            _saleDone.value = SaleDone(totalNow, PayMethod.CASH, receivedCents?.let { (it - totalNow).coerceAtLeast(0) })
+            _saleDone.value = SaleDone(totalNow, PayMethod.CASH, receivedCents?.let { (it - totalNow).coerceAtLeast(0) }, id.takeIf { it > 0 })
         }
     }
 
@@ -236,11 +257,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lines = _cart.value
         val disc = _discount.value
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val id = withContext(Dispatchers.IO) {
                 repo.recordSale(lines, disc, PayMethod.OTHER, null, "OTHER-${UUID.randomUUID()}", _activeEventId.value)
             }
             clearCart()
-            _saleDone.value = SaleDone(totalNow, PayMethod.OTHER)
+            _saleDone.value = SaleDone(totalNow, PayMethod.OTHER, saleId = id.takeIf { it > 0 })
         }
     }
 
@@ -301,12 +322,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val pending = prefs.pending ?: return
         val totalNow = (pending.lines.sumOf { it.lineTotal } - pending.discountCents).coerceAtLeast(0)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val id = withContext(Dispatchers.IO) {
                 repo.recordSale(pending.lines, pending.discountCents, PayMethod.CARD, txCode, pending.foreignId, pending.eventId)
             }
             prefs.pending = null
             clearCart()
-            _saleDone.value = SaleDone(totalNow, PayMethod.CARD)
+            _saleDone.value = SaleDone(totalNow, PayMethod.CARD, saleId = id.takeIf { it > 0 })
         }
     }
 
@@ -363,7 +384,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_activeEventId.value == id) setActiveEvent(null)
         io { repo.deleteEvent(id) }
     }
-    fun setActiveEvent(id: Long?) { prefs.activeEventId = id; _activeEventId.value = id }
+    fun setActiveEvent(id: Long?) {
+        prefs.activeEventId = id; _activeEventId.value = id
+        // Le panier en cours suit le tarif du nouvel événement
+        val tariff = events.value.firstOrNull { it.id == id }?.tariff ?: Tariff.STANDARD
+        _cart.update { lines ->
+            lines.map { l ->
+                val p = l.productId?.let { pid -> products.value.firstOrNull { it.id == pid } }
+                if (p != null) l.copy(unitPriceCents = p.priceFor(tariff)) else l
+            }
+        }
+        clampDiscount()
+    }
+
+    // ── Boutique, tarifs, reçus ────────────────────────────────────────────
+    fun saveShopInfo(s: ShopInfo) = viewModelScope.launch {
+        withContext(Dispatchers.IO) { repo.saveShopInfo(s) }
+        toast("Infos de la boutique enregistrées")
+    }
+
+    fun applyMarketDiscount(percent: Double, roundUp: Boolean, overwrite: Boolean) = viewModelScope.launch {
+        val n = withContext(Dispatchers.IO) { repo.applyMarketDiscount(percent, roundUp, overwrite) }
+        toast("Prix marché calculés pour $n article(s) et gamme(s)")
+    }
+
+    fun clearMarketPrices() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { repo.clearMarketPrices() }
+        toast("Prix marché effacés : le prix salon s'applique partout")
+    }
+
+    suspend fun loadSale(id: Long): Sale? = withContext(Dispatchers.IO) { repo.sale(id) }
+
+    /** Génère le PDF (reçu/facture + certificats éventuels) dans le cache de l'app. */
+    suspend fun buildReceipt(sale: Sale, options: ReceiptOptions): File = withContext(Dispatchers.IO) {
+        val eventName = sale.eventId?.let { id -> events.value.firstOrNull { it.id == id }?.name }
+        ReceiptPdf.write(ctx, sale, repo.shopInfo(), eventName, products.value, options)
+    }
 
     fun setFilter(f: SalesFilter) { _filter.value = f }
     fun cancelSale(s: Sale) = io { repo.cancelSale(s) }.also { toast("Vente annulée, articles remis en stock") }
@@ -398,7 +454,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun exportCsv(uri: Uri) = viewModelScope.launch {
-        runCatching { withContext(Dispatchers.IO) { CsvExport.exportSales(ctx, uri, filteredSales.value, events.value) } }
+        runCatching { withContext(Dispatchers.IO) { CsvExport.exportSales(
+                ctx, uri, filteredSales.value, events.value,
+                _filter.value.period.label + (_filter.value.eventId?.let { id -> " · " + (events.value.firstOrNull { it.id == id }?.name ?: "") } ?: ""),
+            ) } }
             .onSuccess { toast("$it ventes exportées") }
             .onFailure { toast("Export impossible : ${it.message}") }
     }

@@ -48,6 +48,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +65,7 @@ import fr.standstock.ui.components.FairyBackground
 import fr.standstock.ui.screens.ArticlesScreen
 import fr.standstock.ui.screens.CaisseScreen
 import fr.standstock.ui.screens.DashboardScreen
+import fr.standstock.ui.screens.ReceiptDialog
 import fr.standstock.ui.screens.ReglagesScreen
 import fr.standstock.ui.screens.VentesScreen
 import fr.standstock.ui.theme.Forest
@@ -166,9 +169,13 @@ private fun PaymentDialogs(vm: AppViewModel) {
     val done by vm.saleDone.collectAsState()
     val unknown by vm.unknownPayment.collectAsState()
     val demo by vm.demoCheckout.collectAsState()
+    var receiptSale by remember { mutableStateOf<fr.standstock.data.Sale?>(null) }
+    val scope = rememberCoroutineScope()
+
+    receiptSale?.let { s -> ReceiptDialog(s, vm) { receiptSale = null } }
 
     done?.let { d ->
-        LaunchedEffect(d) { delay(if (d.changeCents != null && d.changeCents > 0) 8000 else 3500); vm.dismissSaleDone() }
+        LaunchedEffect(d) { delay(if (d.changeCents != null && d.changeCents > 0) 10000 else 6000); vm.dismissSaleDone() }
         AlertDialog(
             onDismissRequest = vm::dismissSaleDone,
             icon = { Icon(Icons.Outlined.CheckCircle, null, tint = Forest, modifier = Modifier.size(56.dp)) },
@@ -195,6 +202,12 @@ private fun PaymentDialogs(vm: AppViewModel) {
                 }
             },
             confirmButton = { Button(onClick = vm::dismissSaleDone) { Text("Vente suivante") } },
+            dismissButton = {
+                if (d.saleId != null) OutlinedButton(onClick = {
+                    vm.dismissSaleDone()
+                    scope.launch { receiptSale = vm.loadSale(d.saleId) }
+                }) { Text("Envoyer un reçu") }
+            },
         )
     }
 

@@ -123,11 +123,16 @@ fun VentesScreen(vm: AppViewModel) {
         }
     }
 
+    var receiptFor by remember { mutableStateOf<Sale?>(null) }
     detail?.let { s ->
-        SaleDetailDialog(s, s.eventId?.let { eventNames[it] }, onDismiss = { detail = null }) {
+        SaleDetailDialog(
+            s, s.eventId?.let { eventNames[it] }, onDismiss = { detail = null },
+            onReceipt = { receiptFor = s; detail = null },
+        ) {
             vm.cancelSale(s); detail = null
         }
     }
+    receiptFor?.let { s -> ReceiptDialog(s, vm) { receiptFor = null } }
 }
 
 private fun methodIcon(m: PayMethod) = when (m) {
@@ -171,7 +176,7 @@ private fun SaleRow(s: Sale, eventName: String?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SaleDetailDialog(s: Sale, eventName: String?, onDismiss: () -> Unit, onCancelSale: () -> Unit) {
+private fun SaleDetailDialog(s: Sale, eventName: String?, onDismiss: () -> Unit, onReceipt: () -> Unit, onCancelSale: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -208,10 +213,15 @@ private fun SaleDetailDialog(s: Sale, eventName: String?, onDismiss: () -> Unit,
                 }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("Fermer") } },
+        confirmButton = {
+            Row {
+                TextButton(onReceipt) { Text("Reçu PDF") }
+                TextButton(onDismiss) { Text("Fermer") }
+            }
+        },
         dismissButton = {
             if (s.status == SaleStatus.PAID) TextButton({ confirm = true }) {
-                Icon(Icons.Outlined.Undo, null); Spacer(Modifier.width(4.dp)); Text("Annuler la vente")
+                Icon(Icons.Outlined.Undo, null); Spacer(Modifier.width(4.dp)); Text("Annuler")
             }
         },
     )

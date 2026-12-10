@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CreditCard
@@ -31,10 +32,16 @@ import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.Store
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -63,6 +70,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import fr.standstock.data.MarketEvent
+import fr.standstock.data.Tariff
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import fr.standstock.data.Money
 import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.ScreenHeader
 import fr.standstock.ui.components.isCompact
@@ -84,15 +96,15 @@ fun ReglagesScreen(vm: AppViewModel) {
             if (maxWidth >= 900.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        EventsSection(vm); SumUpSection(vm)
+                        EventsSection(vm); TariffSection(vm); SumUpSection(vm)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BackupSection(vm); CatalogSection(vm); AboutSection()
+                        ShopSection(vm); BackupSection(vm); CatalogSection(vm); AboutSection()
                     }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    EventsSection(vm); SumUpSection(vm); BackupSection(vm); CatalogSection(vm); AboutSection()
+                    EventsSection(vm); TariffSection(vm); SumUpSection(vm); ShopSection(vm); BackupSection(vm); CatalogSection(vm); AboutSection()
                 }
             }
         }
@@ -124,7 +136,7 @@ private fun EventsSection(vm: AppViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(e.name, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        listOf(fmtDate(e.date), e.location).filter { it.isNotBlank() }.joinToString(" · "),
+                        listOf(fmtDate(e.date), e.location, e.tariff.short).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -142,35 +154,45 @@ private fun EventsSection(vm: AppViewModel) {
         var name by remember(e) { mutableStateOf(e.name) }
         var location by remember(e) { mutableStateOf(e.location) }
         var notes by remember(e) { mutableStateOf(e.notes) }
-        var daysOffset by remember(e) { mutableStateOf(0) }
-        val date = if (e.id == 0L) System.currentTimeMillis() + daysOffset * 86_400_000L else e.date
+        var date by remember(e) { mutableStateOf(e.date) }
+        var tariff by remember(e) { mutableStateOf(e.tariff) }
+        var pickDate by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { editing = null },
             icon = { Icon(Icons.Outlined.Event, null) },
-            title = { Text(if (e.id == 0L) "Nouveau marché" else "Modifier le marché") },
+            title = { Text(if (e.id == 0L) "Nouveau marché / salon" else "Modifier l'événement") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Nom (ex. Marché de Noël de Colmar)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(location, { location = it }, label = { Text("Lieu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (e.id == 0L) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Aujourd'hui", 1 to "Demain", 7 to "Dans 7 j").forEach { (d, l) ->
-                                androidx.compose.material3.FilterChip(daysOffset == d, { daysOffset = d }, label = { Text(l) })
+                    OutlinedButton({ pickDate = true }, Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.CalendarMonth, null); Spacer(Modifier.width(8.dp)); Text(fmtDay(date))
+                    }
+                    Text("Type d'événement (tarif appliqué)", style = MaterialTheme.typography.titleSmall)
+                    Tariff.entries.forEach { t ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(tariff == t, { tariff = t })
+                            Column {
+                                Text(t.label)
+                                Text(
+                                    if (t == Tariff.MARKET) "Prix « marché » des articles (s'ils en ont un)" else "Prix normal des articles",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
-                    Text("Date : ${fmtDay(date)}", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(notes, { notes = it }, label = { Text("Notes (emplacement, prix du stand…)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(
-                    { vm.saveEvent(e.copy(name = name, location = location, notes = notes, date = date), makeActive = e.id == 0L); editing = null },
+                    { vm.saveEvent(e.copy(name = name, location = location, notes = notes, date = date, tariff = tariff), makeActive = e.id == 0L); editing = null },
                     enabled = name.isNotBlank(),
                 ) { Text(if (e.id == 0L) "Créer et sélectionner" else "Enregistrer") }
             },
             dismissButton = { TextButton({ editing = null }) { Text("Annuler") } },
         )
+        if (pickDate) EventDatePicker(date, onDismiss = { pickDate = false }) { date = it; pickDate = false }
     }
     deleting?.let { e ->
         AlertDialog(
@@ -181,6 +203,27 @@ private fun EventsSection(vm: AppViewModel) {
             dismissButton = { TextButton({ deleting = null }) { Text("Annuler") } },
         )
     }
+}
+
+/** Calendrier Material 3. Le DatePicker travaille en minuit UTC : on convertit vers midi heure locale. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EventDatePicker(initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val initialUtc = Instant.ofEpochMilli(initial).atZone(zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val state = rememberDatePickerState(initialSelectedDateMillis = initialUtc)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({
+                state.selectedDateMillis?.let { utc ->
+                    val day = Instant.ofEpochMilli(utc).atZone(ZoneOffset.UTC).toLocalDate()
+                    onPick(day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli())
+                } ?: onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Annuler") } },
+    ) { DatePicker(state, showModeToggle = true) }
 }
 
 // ── SumUp ─────────────────────────────────────────────────────────────────
@@ -261,6 +304,115 @@ private fun SumUpSection(vm: AppViewModel) {
                 "Le terminal (Solo, Air, Solo Lite…) s'appaire ensuite via le bouton « Terminal ».",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+// ── Tarif marché ─────────────────────────────────────────────────────────
+@Composable
+private fun TariffSection(vm: AppViewModel) {
+    val products by vm.products.collectAsState()
+    var percent by remember { mutableStateOf("15") }
+    var roundUp by remember { mutableStateOf(false) }
+    var overwrite by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val pct = percent.replace(",", ".").toDoubleOrNull()?.takeIf { it > 0 && it < 90 }
+    val withMarket = products.count { it.marketPriceCents != null }
+
+    SectionCard("Tarif marché", Modifier.fillMaxWidth(), icon = Icons.Outlined.Sell) {
+        Text(
+            "Chaque article a un prix « salon / convention » et, s'il le faut, un prix « marché » moins cher. " +
+                "Le tarif appliqué en caisse suit le type de l'événement sélectionné. " +
+                "Les QR codes ne contiennent pas le prix : la même étiquette fonctionne partout.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text("$withMarket article(s) sur ${products.size} ont un prix marché.", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(10.dp))
+        Text("Calculer automatiquement les prix marché", style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Prix salon moins ")
+            OutlinedTextField(
+                percent, { percent = it }, singleLine = true, suffix = { Text("%") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.width(110.dp),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(roundUp, { roundUp = it })
+            Text(if (roundUp) "Arrondi à l'euro supérieur" else "Arrondi à l'euro inférieur")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(overwrite, { overwrite = it })
+            Text("Remplacer aussi les prix marché déjà saisis")
+        }
+        pct?.let { v ->
+            products.firstOrNull()?.let { ex ->
+                val raw = ex.priceCents * (100 - v) / 100.0
+                val r = ((if (roundUp) kotlin.math.ceil(raw / 100) else kotlin.math.floor(raw / 100)) * 100).toLong().coerceAtLeast(100)
+                Text(
+                    "Exemple : « ${ex.name} » ${Money.fmt(ex.priceCents)} → ${Money.fmt(r)} au marché",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRowCompat {
+            Button({ pct?.let { vm.applyMarketDiscount(it, roundUp, overwrite) } }, enabled = pct != null) { Text("Calculer") }
+            TextButton({ confirmClear = true }, enabled = withMarket > 0) { Text("Effacer les prix marché") }
+        }
+    }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("Effacer tous les prix marché ?") },
+        text = { Text("Le prix salon s'appliquera partout, y compris sur les marchés.") },
+        confirmButton = { Button({ vm.clearMarketPrices(); confirmClear = false }) { Text("Effacer") } },
+        dismissButton = { TextButton({ confirmClear = false }) { Text("Annuler") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRowCompat(content: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+// ── Ma boutique (reçus, factures, certificats) ───────────────────────────
+@Composable
+private fun ShopSection(vm: AppViewModel) {
+    val saved by vm.shopInfo.collectAsState()
+    var edit by remember(saved) { mutableStateOf(saved) }
+    val changed = edit != saved
+
+    SectionCard("Ma boutique", Modifier.fillMaxWidth(), icon = Icons.Outlined.Store) {
+        Text(
+            "Ces informations apparaissent sur les reçus, factures et certificats d'authenticité (PDF).",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            @Composable
+            fun field(label: String, value: String, minLines: Int = 1, onChange: (String) -> Unit) =
+                OutlinedTextField(
+                    value, onChange, label = { Text(label) }, singleLine = minLines == 1, minLines = minLines,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            field("Nom de la boutique / marque", edit.shopName) { edit = edit.copy(shopName = it) }
+            field("Nom de la créatrice (signature)", edit.makerName) { edit = edit.copy(makerName = it) }
+            field("Adresse", edit.address) { edit = edit.copy(address = it) }
+            field("Code postal et ville", edit.city) { edit = edit.copy(city = it) }
+            field("SIRET", edit.siret) { edit = edit.copy(siret = it) }
+            field("E-mail", edit.email) { edit = edit.copy(email = it) }
+            field("Téléphone", edit.phone) { edit = edit.copy(phone = it) }
+            field("Site web / Instagram", edit.website) { edit = edit.copy(website = it) }
+            field("Mention légale (pied de page)", edit.legalNote) { edit = edit.copy(legalNote = it) }
+            field("Message de remerciement", edit.thanks) { edit = edit.copy(thanks = it) }
+            field("Texte du certificat d'authenticité", edit.certificateText, minLines = 4) { edit = edit.copy(certificateText = it) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row {
+            Button({ vm.saveShopInfo(edit) }, enabled = changed) { Text("Enregistrer") }
+            Spacer(Modifier.width(8.dp))
+            if (changed) TextButton({ edit = saved }) { Text("Annuler les modifications") }
+        }
     }
 }
 

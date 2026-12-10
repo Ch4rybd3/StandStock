@@ -47,6 +47,22 @@ Tout le code SumUp est isolé dans `app/src/main/java/fr/standstock/payment/SumU
 Si une version du SDK déplace une classe, seuls les imports de ce fichier sont à ajuster
 (référence : <https://github.com/sumup/sumup-android-sdk>).
 
+## Tarifs salon / marché
+
+Chaque article (et chaque gamme de prix) a un **prix salon / convention** et, facultativement, un **prix marché**.
+Chaque événement est de type *Salon / convention* ou *Marché* : la caisse applique automatiquement le bon tarif
+(pastille « Tarif Marché » à côté du nom de l'événement). *Réglages → Tarif marché* calcule tous les prix marché d'un coup
+(prix salon − X %, arrondi à l'euro). Les QR codes ne contiennent **jamais** le prix : une seule étiquette pour les deux tarifs,
+imprimable sans prix, avec le prix salon, le prix marché ou les deux.
+
+## Reçus, factures et certificats
+
+Après un encaissement (« Envoyer un reçu ») ou depuis *Ventes → détail → Reçu PDF* : reçu ou facture A4
+(coordonnées de *Réglages → Ma boutique*, mention « TVA non applicable, art. 293 B du CGI » modifiable),
+avec en option un **certificat d'authenticité** par pièce (photo, description, texte personnalisable, signature).
+Le PDF part via le menu de partage Android : e-mail, SMS/MMS, WhatsApp, Drive, impression…
+Le numéro de pièce est `année-n° de vente`. À vérifier selon le statut de l'activité (mentions obligatoires d'une facture).
+
 ## Étiquettes QR et scan
 
 *Articles → Étiquettes QR* :
@@ -60,7 +76,7 @@ En caisse, **Scanner** ouvre la caméra en scan continu (bascule caméra avant /
 Un même code n'est compté qu'une fois toutes les 1,5 s ; on rescane pour ajouter un 2ᵉ exemplaire.
 Les codes-barres classiques (EAN‑13/8, Code 128, UPC) sont aussi reconnus s'ils correspondent à la **référence** d'un article.
 
-Format des QR (`data/QrPayload.kt`) : `SS1:P:<id>` pour un article, `SS1:PRICE:<centimes>:<catégorie>:<libellé>` pour une gamme.
+Format des QR (`data/QrPayload.kt`) : `SS1:P:<id>` pour un article, `SS1:T:<id>` pour une gamme (l'ancien format à prix fixe `SS1:PRICE:…` reste reconnu).
 Le contenu scanné est traité comme non fiable (parsing strict, montants bornés).
 ⚠️ Les QR d'articles reposent sur l'identifiant interne : ils restent valables après une sauvegarde/restauration,
 mais pas si le catalogue est recréé de zéro sur une autre tablette (il faudrait alors réimprimer).

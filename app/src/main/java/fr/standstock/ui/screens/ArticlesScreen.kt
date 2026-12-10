@@ -236,7 +236,13 @@ private fun ArticleCard(p: Product, category: Category?, onEdit: () -> Unit, onS
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(Money.fmt(p.priceCents), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(Money.fmt(p.priceCents), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    if (p.marketPriceCents != null) Text(
+                        "  · marché ${Money.fmt(p.marketPriceCents)}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary, maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 StockBadge(p)
             }
@@ -265,6 +271,7 @@ private fun ProductEditor(
     var description by remember { mutableStateOf(initial.description) }
     var price by remember { mutableStateOf(if (isNew) "" else Money.toInput(initial.priceCents)) }
     var cost by remember { mutableStateOf(if (initial.costCents > 0) Money.toInput(initial.costCents) else "") }
+    var marketPrice by remember { mutableStateOf(initial.marketPriceCents?.let { Money.toInput(it) } ?: "") }
     var stock by remember { mutableStateOf(if (isNew) "" else initial.stock.toString()) }
     var lowStock by remember { mutableStateOf(initial.lowStock.toString()) }
     var categoryId by remember { mutableStateOf(initial.categoryId) }
@@ -326,15 +333,26 @@ private fun ProductEditor(
                             OutlinedTextField(name, { name = it }, label = { Text("Nom *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedTextField(
-                                    price, { price = it }, label = { Text("Prix de vente *") }, suffix = { Text("€") }, singleLine = true,
+                                    price, { price = it }, label = { Text("Prix salon *") }, suffix = { Text("€") }, singleLine = true,
                                     isError = price.isNotEmpty() && priceCents == null,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
                                 )
                                 OutlinedTextField(
-                                    cost, { cost = it }, label = { Text("Coût de revient") }, suffix = { Text("€") }, singleLine = true,
+                                    marketPrice, { marketPrice = it }, label = { Text("Prix marché") }, suffix = { Text("€") }, singleLine = true,
+                                    placeholder = { Text(price.ifBlank { "= salon" }) },
+                                    isError = marketPrice.isNotEmpty() && Money.parse(marketPrice) == null,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
                                 )
                             }
+                            Text(
+                                "Le prix appliqué en caisse dépend du type d'événement en cours (Salon ou Marché). " +
+                                    "Laisse « Prix marché » vide pour garder le même prix partout.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedTextField(
+                                cost, { cost = it }, label = { Text("Coût de revient (pour la marge)") }, suffix = { Text("€") }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 OutlinedTextField(
                                     stock, { stock = it.filter(Char::isDigit) }, label = { Text("Quantité en stock") }, singleLine = true,
@@ -385,6 +403,7 @@ private fun ProductEditor(
                                 initial.copy(
                                     name = name, sku = sku, description = description, categoryId = categoryId,
                                     priceCents = priceCents ?: 0, costCents = Money.parse(cost) ?: 0,
+                                    marketPriceCents = Money.parse(marketPrice)?.takeIf { it > 0 && it != priceCents },
                                     stock = stock.toIntOrNull() ?: 0, lowStock = lowStock.toIntOrNull() ?: 2,
                                     imageName = imageName, active = active,
                                 )

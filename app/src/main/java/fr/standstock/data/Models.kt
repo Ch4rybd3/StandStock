@@ -14,7 +14,8 @@ data class Product(
     val name: String,
     val description: String = "",
     val categoryId: Long? = null,
-    val priceCents: Long,
+    val priceCents: Long,             // tarif "Salon / convention" (prix de référence)
+    val marketPriceCents: Long? = null, // tarif "Marché" (null = même prix)
     val costCents: Long = 0,
     val stock: Int = 0,
     val lowStock: Int = 2,
@@ -26,6 +27,13 @@ data class Product(
 ) {
     val isOut get() = stock <= 0
     val isLow get() = stock in 1..lowStock
+    fun priceFor(t: Tariff): Long = if (t == Tariff.MARKET) marketPriceCents ?: priceCents else priceCents
+}
+
+/** Grille tarifaire, choisie par le type d'événement : les marchés sont moins chers que les salons. */
+enum class Tariff(val label: String, val short: String) {
+    STANDARD("Salon / convention", "Salon"),
+    MARKET("Marché", "Marché"),
 }
 
 data class MarketEvent(
@@ -34,6 +42,7 @@ data class MarketEvent(
     val location: String = "",
     val date: Long = System.currentTimeMillis(),
     val notes: String = "",
+    val tariff: Tariff = Tariff.STANDARD,
 )
 
 enum class PayMethod(val label: String) { CARD("Carte"), CASH("Espèces"), OTHER("Autre") }
@@ -90,4 +99,29 @@ data class PriceTag(
     val label: String,
     val priceCents: Long,
     val categoryId: Long? = null,
-)
+    val marketPriceCents: Long? = null,
+) {
+    fun priceFor(t: Tariff): Long = if (t == Tariff.MARKET) marketPriceCents ?: priceCents else priceCents
+}
+
+/** Coordonnées de la boutique, utilisées sur les reçus, factures et certificats. */
+data class ShopInfo(
+    val shopName: String = "",
+    val makerName: String = "",
+    val address: String = "",
+    val city: String = "",
+    val siret: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val website: String = "",
+    val legalNote: String = "TVA non applicable, art. 293 B du CGI",
+    val certificateText: String = DEFAULT_CERTIFICATE,
+    val thanks: String = "Merci pour votre achat et à bientôt !",
+) {
+    companion object {
+        const val DEFAULT_CERTIFICATE =
+            "Je certifie que la pièce décrite ci-dessus est une création originale, imaginée, fabriquée " +
+                "et peinte entièrement à la main par mes soins dans mon atelier, en France. " +
+                "Chaque pièce est unique : de légères variations font partie de son charme et attestent de son caractère artisanal."
+    }
+}

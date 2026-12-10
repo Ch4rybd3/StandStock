@@ -73,6 +73,7 @@ import fr.standstock.data.PriceTag
 import fr.standstock.data.Product
 import fr.standstock.data.QrPayload
 import fr.standstock.print.Label
+import fr.standstock.print.LabelPriceMode
 import fr.standstock.print.LabelRenderer
 import fr.standstock.print.LabelSize
 import fr.standstock.print.LabelsPrintAdapter
@@ -94,6 +95,7 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var labelSize by remember { mutableStateOf(runCatching { LabelSize.valueOf(vm.labelSize) }.getOrDefault(LabelSize.MEDIUM)) }
     var page by remember { mutableIntStateOf(0) }
+    var priceMode by remember { mutableStateOf(LabelPriceMode.STANDARD) }
     val productCopies = remember { mutableStateMapOf<Long, Int>() }
     val tagCopies = remember { mutableStateMapOf<Long, Int>() }
     var editingTag by remember { mutableStateOf<PriceTag?>(null) }
@@ -103,10 +105,12 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
 
     val labels: List<Label> = buildList {
         active.forEach { p ->
-            repeat(productCopies[p.id] ?: 0) { add(Label(p.name, p.priceCents, QrPayload.product(p), catById[p.categoryId]?.name)) }
+            val txt = priceText(priceMode, p.priceCents, p.marketPriceCents)
+            repeat(productCopies[p.id] ?: 0) { add(Label(p.name, txt, QrPayload.product(p), catById[p.categoryId]?.name)) }
         }
         tags.forEach { t ->
-            repeat(tagCopies[t.id] ?: 0) { add(Label(t.label, t.priceCents, QrPayload.price(t), catById[t.categoryId]?.name)) }
+            val txt = priceText(priceMode, t.priceCents, t.marketPriceCents)
+            repeat(tagCopies[t.id] ?: 0) { add(Label(t.label, txt, QrPayload.tag(t), catById[t.categoryId]?.name)) }
         }
     }
     val pages = LabelRenderer.pageCount(labels, labelSize)
@@ -159,6 +163,15 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
                                     FilterChip(
                                         s == labelSize, { labelSize = s; vm.labelSize = s.name }, label = { Text(s.label) },
                                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LabelPriceMode.entries.forEach { m ->
+                                    FilterChip(
+                                        m == priceMode, { priceMode = m }, label = { Text(m.label) },
+                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
                                     )
                                 }
                             }
@@ -226,6 +239,14 @@ fun LabelsDialog(vm: AppViewModel, onClose: () -> Unit) {
     }
 }
 
+private fun priceText(mode: LabelPriceMode, standard: Long, market: Long?): String? = when (mode) {
+    LabelPriceMode.NONE -> null
+    LabelPriceMode.STANDARD -> Money.fmt(standard)
+    LabelPriceMode.MARKET -> Money.fmt(market ?: standard)
+    LabelPriceMode.BOTH -> if (market == null || market == standard) Money.fmt(standard)
+    else "Salon ${Money.short(standard)} · Marché ${Money.short(market)}"
+}
+
 @Composable
 private fun CopiesStepper(value: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,7 +305,7 @@ private fun TagSelection(
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         Text(
-            "Une gamme = un QR générique (ex. « Aimant 5 € ») à coller sur toutes les petites pièces au même prix. " +
+            "Une gamme = un QR générique (ex. « Aimant ») à coller sur toutes les petites pièces au même prix. " +
                 "Le scan ajoute l'article au panier sans fiche individuelle (pas de suivi de stock).",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -310,7 +331,7 @@ private fun TagSelection(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(t.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(Money.fmt(t.priceCents), c?.name).joinToString(" · "),
+                            Text(listOfNotNull(Money.fmt(t.priceCents), t.marketPriceCents?.let { "marché ${Money.fmt(it)}" }, c?.name).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton({ onEdit(t) }) { Icon(Icons.Outlined.Edit, "Modifier") }
@@ -329,6 +350,7 @@ private fun PriceTagEditor(
 ) {
     var label by remember { mutableStateOf(initial.label) }
     var price by remember { mutableStateOf(if (initial.priceCents > 0) Money.toInput(initial.priceCents) else "") }
+    var marketPrice by remember { mutableStateOf(initial.marketPriceCents?.let { Money.toInput(it) } ?: "") }
     var categoryId by remember { mutableStateOf(initial.categoryId) }
     val cents = Money.parse(price)
     AlertDialog(
@@ -337,7 +359,11 @@ private fun PriceTagEditor(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    price, { price = it }, label = { Text("Prix *") }, suffix = { Text("€") }, singleLine = true,
+                    price, { price = it }, label = { Text("Prix salon *") }, suffix = { Text("€") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    marketPrice, { marketPrice = it }, label = { Text("Prix marché (facultatif)") }, suffix = { Text("€") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -360,7 +386,12 @@ private fun PriceTagEditor(
             Button(
                 {
                     val finalLabel = label.trim().ifBlank { "Article à ${Money.fmt(cents ?: 0)}" }
-                    onSave(initial.copy(label = finalLabel, priceCents = cents ?: 0, categoryId = categoryId))
+                    onSave(
+                        initial.copy(
+                            label = finalLabel, priceCents = cents ?: 0, categoryId = categoryId,
+                            marketPriceCents = Money.parse(marketPrice)?.takeIf { it > 0 && it != cents },
+                        )
+                    )
                 },
                 enabled = (cents ?: 0) in 1..1_000_000,
             ) { Text("Enregistrer") }

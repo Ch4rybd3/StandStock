@@ -50,6 +50,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -91,6 +92,7 @@ import fr.standstock.data.CartLine
 import fr.standstock.data.Category
 import fr.standstock.data.Money
 import fr.standstock.data.Product
+import fr.standstock.data.Tariff
 import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.EmptyState
 import fr.standstock.ui.components.ProductImage
@@ -107,6 +109,7 @@ fun CaisseScreen(vm: AppViewModel) {
     val discount by vm.discount.collectAsState()
     val events by vm.events.collectAsState()
     val activeEventId by vm.activeEventId.collectAsState()
+    val tariff by vm.activeTariff.collectAsState()
 
     var query by rememberSaveable { mutableStateOf("") }
     var catFilter by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -161,7 +164,18 @@ fun CaisseScreen(vm: AppViewModel) {
                                 activeEvent?.name ?: "Aucun marché sélectionné",
                                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = if (tariff == Tariff.MARKET) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    "Tarif ${tariff.short}", style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp), maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -214,7 +228,7 @@ fun CaisseScreen(vm: AppViewModel) {
                         modifier = Modifier.weight(1f),
                     ) {
                         items(visible, key = { it.id }) { p ->
-                            ProductTile(p, catById[p.categoryId], qtyById[p.id] ?: 0) { vm.addToCart(p) }
+                            ProductTile(p, catById[p.categoryId], qtyById[p.id] ?: 0, tariff) { vm.addToCart(p) }
                         }
                         item(key = "free") { FreeAmountTile { showFree = true } }
                     }
@@ -290,7 +304,7 @@ private fun CategoryChips(categories: List<Category>, selected: Long?, onSelect:
 }
 
 @Composable
-private fun ProductTile(p: Product, category: Category?, inCart: Int, onClick: () -> Unit) {
+private fun ProductTile(p: Product, category: Category?, inCart: Int, tariff: Tariff, onClick: () -> Unit) {
     val soldOut = p.stock - inCart <= 0
     Card(
         onClick = onClick,
@@ -316,7 +330,7 @@ private fun ProductTile(p: Product, category: Category?, inCart: Int, onClick: (
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            Money.fmt(p.priceCents), style = MaterialTheme.typography.titleMedium,
+                            Money.fmt(p.priceFor(tariff)), style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
                         )
                     }
@@ -528,10 +542,16 @@ private fun CashDialog(totalCents: Long, onDismiss: () -> Unit, onConfirm: (Long
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DiscountDialog(subtotal: Long, current: Long, onDismiss: () -> Unit, onConfirm: (Long) -> Unit) {
-    var percent by remember { mutableStateOf(false) }
+    var percent by remember { mutableStateOf(current == 0L) }
+    var roundUp by remember { mutableStateOf(true) }
     var input by remember { mutableStateOf(if (current > 0) Money.toInput(current) else "") }
     val value: Long? = if (percent) {
-        input.replace(",", ".").toDoubleOrNull()?.let { (subtotal * it / 100.0).toLong() }
+        input.replace(",", ".").toDoubleOrNull()?.takeIf { it in 0.0..100.0 }?.let { pct ->
+            val discounted = subtotal * (100.0 - pct) / 100.0
+            // Arrondi du TOTAL à l'euro supérieur (ex. 47,30 € → 48,00 €)
+            val newTotal = if (roundUp) (kotlin.math.ceil(discounted / 100.0) * 100).toLong() else kotlin.math.round(discounted).toLong()
+            (subtotal - newTotal.coerceAtMost(subtotal)).coerceAtLeast(0)
+        }
     } else Money.parse(input)
 
     AlertDialog(
@@ -551,7 +571,12 @@ private fun DiscountDialog(subtotal: Long, current: Long, onDismiss: () -> Unit,
                             FilterChip(input == p, { input = p }, label = { Text("$p %") })
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(roundUp, { roundUp = it })
+                        Text("Arrondir le total à l'euro supérieur")
+                    }
+                    Spacer(Modifier.height(4.dp))
                 }
                 OutlinedTextField(
                     input, { input = it }, singleLine = true,
@@ -562,7 +587,9 @@ private fun DiscountDialog(subtotal: Long, current: Long, onDismiss: () -> Unit,
                 )
                 if (value != null) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Nouveau total : ${Money.fmt((subtotal - value).coerceAtLeast(0))}", style = MaterialTheme.typography.titleSmall)
+                    Text("Remise : ${Money.fmt(value)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Nouveau total : ${Money.fmt((subtotal - value).coerceAtLeast(0))}", style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary)
                 }
             }
         },
