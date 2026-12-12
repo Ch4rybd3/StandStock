@@ -93,6 +93,8 @@ import fr.standstock.data.Category
 import fr.standstock.data.Money
 import fr.standstock.data.Product
 import fr.standstock.data.Tariff
+import fr.standstock.data.sortedFor
+import fr.standstock.ui.components.SortChip
 import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.EmptyState
 import fr.standstock.ui.components.ProductImage
@@ -127,10 +129,12 @@ fun CaisseScreen(vm: AppViewModel) {
         else cameraPermission.launch(Manifest.permission.CAMERA)
     }
 
+    val sort by vm.caisseSort.collectAsState()
+    val sold by vm.soldByProduct.collectAsState()
     val visible = products.filter { p ->
         p.active && (catFilter == null || p.categoryId == catFilter) &&
             (query.isBlank() || p.name.contains(query, true) || p.sku.contains(query, true))
-    }
+    }.sortedFor(sort, tariff, sold)
     val catById = categories.associateBy { it.id }
     val qtyById = cart.filter { it.productId != null }.associate { it.productId!! to it.qty }
     val activeEvent = events.firstOrNull { it.id == activeEventId }
@@ -211,7 +215,7 @@ fun CaisseScreen(vm: AppViewModel) {
                         scanButton()
                     }
                 }
-                CategoryChips(categories, catFilter) { catFilter = it }
+                CategoryChips(categories, catFilter, sort = { SortChip(sort, vm::setCaisseSort) }) { catFilter = it }
 
                 if (products.none { it.active }) {
                     EmptyState(
@@ -281,11 +285,12 @@ fun CaisseScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun CategoryChips(categories: List<Category>, selected: Long?, onSelect: (Long?) -> Unit) {
+private fun CategoryChips(categories: List<Category>, selected: Long?, sort: @Composable () -> Unit = {}, onSelect: (Long?) -> Unit) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        sort()
         FilterChip(
             selected = selected == null, onClick = { onSelect(null) }, label = { Text("✨ Tout") },
             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),

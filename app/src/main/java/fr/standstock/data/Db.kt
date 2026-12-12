@@ -16,11 +16,12 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createPriceTags(db)
         if (oldVersion < 3) upgradeTo3(db)
+        if (oldVersion < 4) upgradeTo4(db)
     }
 
     companion object {
         const val NAME = "standstock.db"
-        const val VERSION = 3
+        const val VERSION = 4
 
         /** Tables dans l'ordre d'insertion (utilisé par la sauvegarde). */
         val TABLES = listOf("categories", "events", "products", "sales", "sale_items", "stock_moves", "price_tags", "settings")
@@ -94,6 +95,7 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION
             )
             createPriceTags(db)
             upgradeTo3(db)
+            upgradeTo4(db)
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(created_at)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_items_sale ON sale_items(sale_id)")
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_foreign ON sales(foreign_id)")
@@ -116,6 +118,11 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION
             addColumn(db, "price_tags", "market_price_cents INTEGER")
             addColumn(db, "events", "tariff TEXT NOT NULL DEFAULT 'STANDARD'")
             db.execSQL("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
+        }
+
+        /** v4 : durée des événements (en jours) pour les rapports journaliers. */
+        fun upgradeTo4(db: SQLiteDatabase) {
+            addColumn(db, "events", "duration_days INTEGER NOT NULL DEFAULT 1")
         }
 
         private fun addColumn(db: SQLiteDatabase, table: String, def: String) {

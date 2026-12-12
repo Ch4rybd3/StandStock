@@ -25,6 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.AlertDialog
@@ -43,6 +46,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import fr.standstock.print.SalesReportPdf
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +59,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.standstock.data.Money
+import fr.standstock.data.Period
 import fr.standstock.data.PayMethod
 import fr.standstock.data.Sale
 import fr.standstock.data.SaleStatus
@@ -74,6 +82,10 @@ fun VentesScreen(vm: AppViewModel) {
     val filter by vm.filter.collectAsState()
     val events by vm.events.collectAsState()
     var detail by remember { mutableStateOf<Sale?>(null) }
+    var reportFile by remember { mutableStateOf<java.io.File?>(null) }
+    var generating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let(vm::exportCsv)
@@ -86,6 +98,18 @@ fun VentesScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Ventes", "${paid.size} ventes · ${Money.fmt(paid.sumOf { it.totalCents })}") {
+            Button(
+                onClick = {
+                    generating = true
+                    scope.launch {
+                        runCatching { vm.buildSalesReport() }
+                            .onSuccess { reportFile = it }
+                            .onFailure { vm.toast("Rapport impossible : ${it.message}") }
+                        generating = false
+                    }
+                },
+                enabled = !generating && (sales.isNotEmpty() || filter.eventId != null),
+            ) { Icon(Icons.Outlined.PictureAsPdf, null); Spacer(Modifier.width(6.dp)); Text("Rapport PDF") }
             OutlinedButton(
                 onClick = {
                     val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.FRANCE).format(Date())
@@ -96,7 +120,8 @@ fun VentesScreen(vm: AppViewModel) {
         }
         SalesFilterBar(
             filter.period, { vm.setFilter(filter.copy(period = it)) },
-            events, filter.eventId, { vm.setFilter(filter.copy(eventId = it)) },
+            // Choisir un marché affiche toutes ses journées (période « Tout »)
+            events, filter.eventId, { vm.setFilter(filter.copy(eventId = it, period = if (it != null) Period.ALL else filter.period)) },
         )
 
         if (sales.isEmpty()) {
@@ -133,6 +158,32 @@ fun VentesScreen(vm: AppViewModel) {
         }
     }
     receiptFor?.let { s -> ReceiptDialog(s, vm) { receiptFor = null } }
+
+    reportFile?.let { f ->
+        val ev = filter.eventId?.let { id -> events.firstOrNull { it.id == id } }
+        AlertDialog(
+            onDismissRequest = { reportFile = null },
+            icon = { Icon(Icons.Outlined.PictureAsPdf, null, tint = MaterialTheme.colorScheme.secondary) },
+            title = { Text("Rapport des ventes prêt") },
+            text = {
+                Text(
+                    (ev?.let { "« ${it.name} » sur ${it.durationDays} jour(s)" } ?: filter.period.label) +
+                        " — A4 paysage : récapitulatif carte / espèces par journée, puis le détail de chaque jour.",
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton({ SalesReportPdf.share(context, f); reportFile = null }) {
+                        Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(4.dp)); Text("Envoyer")
+                    }
+                    Button({ SalesReportPdf.print(context, f); reportFile = null }) {
+                        Icon(Icons.Outlined.Print, null); Spacer(Modifier.width(4.dp)); Text("Imprimer")
+                    }
+                }
+            },
+            dismissButton = { TextButton({ reportFile = null }) { Text("Fermer") } },
+        )
+    }
 }
 
 private fun methodIcon(m: PayMethod) = when (m) {

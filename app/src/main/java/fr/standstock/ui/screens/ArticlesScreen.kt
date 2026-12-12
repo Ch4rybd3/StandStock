@@ -85,6 +85,9 @@ import fr.standstock.ui.components.EmptyState
 import fr.standstock.ui.components.ProductImage
 import fr.standstock.ui.components.ScreenHeader
 import fr.standstock.ui.components.isCompact
+import fr.standstock.ui.components.SortChip
+import fr.standstock.data.sortedFor
+import fr.standstock.data.Tariff
 import fr.standstock.ui.components.StockBadge
 import fr.standstock.ui.theme.StockLow
 import fr.standstock.ui.theme.StockOut
@@ -104,6 +107,8 @@ fun ArticlesScreen(vm: AppViewModel) {
     var showLabels by remember { mutableStateOf(false) }
 
     val catById = categories.associateBy { it.id }
+    val sort by vm.articlesSort.collectAsState()
+    val sold by vm.soldByProduct.collectAsState()
     val visible = products.filter { p ->
         (catFilter == null || p.categoryId == catFilter) &&
             (query.isBlank() || p.name.contains(query, true) || p.sku.contains(query, true)) &&
@@ -113,7 +118,7 @@ fun ArticlesScreen(vm: AppViewModel) {
                 StockFilter.OUT -> p.isOut
                 StockFilter.INACTIVE -> !p.active
             }
-    }
+    }.sortedFor(sort, Tariff.STANDARD, sold)
     val stockValue = products.filter { it.active }.sumOf { it.priceCents * it.stock }
     val compact = isCompact()
     val hPad = if (compact) 16.dp else 20.dp
@@ -149,6 +154,7 @@ fun ArticlesScreen(vm: AppViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!compact) searchField(Modifier.width(260.dp))
+            SortChip(sort, vm::setArticlesSort)
             StockFilter.entries.forEach { f ->
                 FilterChip(
                     stockFilter == f, { stockFilter = f }, label = { Text(f.label) },

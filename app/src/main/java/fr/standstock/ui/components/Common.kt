@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -180,10 +182,24 @@ fun screenPadding(): Dp = if (isCompact()) 16.dp else 24.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    if (isCompact()) {
+    // On décide selon la largeur RÉELLEMENT disponible (tablette en portrait + barre latérale = ~700 dp) :
+    // en dessous de 840 dp, titre et boutons sont empilés pour ne jamais écraser le titre.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        ScreenHeaderContent(title, subtitle, stacked = isCompact() || maxWidth < 840.dp, actions)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScreenHeaderContent(title: String, subtitle: String?, stacked: Boolean, actions: @Composable RowScope.() -> Unit) {
+    val compact = isCompact()
+    if (stacked) {
         // Téléphone : titre en haut, boutons en dessous (retour à la ligne si besoin)
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Column(Modifier.fillMaxWidth().padding(start = if (compact) 16.dp else 24.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
+            Text(
+                title, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+            )
             if (subtitle != null) Text(
                 subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -200,7 +216,10 @@ fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable R
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle != null) Text(
+                    subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
         }
@@ -313,6 +332,26 @@ fun PeriodChips(selected: Period, onSelect: (Period) -> Unit, modifier: Modifier
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
+        }
+    }
+}
+
+/** Choix de l'ordre d'affichage des articles. */
+@Composable
+fun SortChip(selected: fr.standstock.data.ProductSort, onSelect: (fr.standstock.data.ProductSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = true,
+            onClick = { open = true },
+            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(18.dp)) },
+            label = { Text(selected.label, maxLines = 1) },
+            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        )
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            fr.standstock.data.ProductSort.entries.forEach { s ->
+                DropdownMenuItem(text = { Text(s.label) }, onClick = { onSelect(s); open = false })
+            }
         }
     }
 }

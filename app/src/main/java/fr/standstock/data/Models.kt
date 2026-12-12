@@ -43,7 +43,31 @@ data class MarketEvent(
     val date: Long = System.currentTimeMillis(),
     val notes: String = "",
     val tariff: Tariff = Tariff.STANDARD,
-)
+    val durationDays: Int = 1,
+) {
+    /** Jours couverts par l'événement (date de début incluse). */
+    fun days(zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<java.time.LocalDate> {
+        val start = java.time.Instant.ofEpochMilli(date).atZone(zone).toLocalDate()
+        return (0 until durationDays.coerceIn(1, 60)).map { start.plusDays(it.toLong()) }
+    }
+}
+
+/** Ordre d'affichage des articles. */
+enum class ProductSort(val label: String) {
+    PRICE_ASC("Prix croissant"),
+    PRICE_DESC("Prix décroissant"),
+    NAME("Nom (A → Z)"),
+    BEST("Plus vendus"),
+    STOCK("Stock le plus bas"),
+}
+
+fun List<Product>.sortedFor(sort: ProductSort, tariff: Tariff, soldById: Map<Long, Int> = emptyMap()): List<Product> = when (sort) {
+    ProductSort.PRICE_ASC -> sortedWith(compareBy<Product> { it.priceFor(tariff) }.thenBy { it.name.lowercase() })
+    ProductSort.PRICE_DESC -> sortedWith(compareByDescending<Product> { it.priceFor(tariff) }.thenBy { it.name.lowercase() })
+    ProductSort.NAME -> sortedBy { it.name.lowercase() }
+    ProductSort.BEST -> sortedWith(compareByDescending<Product> { soldById[it.id] ?: 0 }.thenBy { it.priceFor(tariff) })
+    ProductSort.STOCK -> sortedWith(compareBy<Product> { it.stock }.thenBy { it.name.lowercase() })
+}
 
 enum class PayMethod(val label: String) { CARD("Carte"), CASH("Espèces"), OTHER("Autre") }
 

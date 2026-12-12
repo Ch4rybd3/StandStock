@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.standstock.data.Money
+import fr.standstock.data.Period
 import fr.standstock.ui.AppViewModel
 import fr.standstock.ui.components.ColumnChart
 import fr.standstock.ui.components.EmptyState
@@ -72,7 +73,8 @@ fun DashboardScreen(vm: AppViewModel) {
         ScreenHeader("Bilan", subtitle)
         SalesFilterBar(
             filter.period, { vm.setFilter(filter.copy(period = it)) },
-            events, filter.eventId, { vm.setFilter(filter.copy(eventId = it)) },
+            // Choisir un marché affiche toutes ses journées (période « Tout »)
+            events, filter.eventId, { vm.setFilter(filter.copy(eventId = it, period = if (it != null) Period.ALL else filter.period)) },
         )
         Spacer(Modifier.height(16.dp))
 

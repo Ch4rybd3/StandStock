@@ -55,6 +55,18 @@ Chaque événement est de type *Salon / convention* ou *Marché* : la caisse app
 (prix salon − X %, arrondi à l'euro). Les QR codes ne contiennent **jamais** le prix : une seule étiquette pour les deux tarifs,
 imprimable sans prix, avec le prix salon, le prix marché ou les deux.
 
+## Rapport des ventes (PDF A4 paysage)
+
+Chaque marché / salon a une **date de début et une durée** (1 à 60 jours). Dans *Ventes*, choisir le marché puis
+**Rapport PDF** : page 1 = récapitulatif **jour par jour** sur toute la durée (carte bancaire / espèces / autre / remises / total,
+y compris les jours sans vente), puis une page de détail par journée avec sous-total. Impression directe en A4 paysage ou envoi.
+Le CSV contient aussi un récapitulatif par jour.
+
+## Tri des articles
+
+En caisse, les articles sont triés par **prix croissant** par défaut (les petites pièces, qui partent le plus, en premier).
+Autres tris : prix décroissant, nom, plus vendus, stock le plus bas (mémorisé, réglable aussi dans *Articles*).
+
 ## Reçus, factures et certificats
 
 Après un encaissement (« Envoyer un reçu ») ou depuis *Ventes → détail → Reçu PDF* : reçu ou facture A4

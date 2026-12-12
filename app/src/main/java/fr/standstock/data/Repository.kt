@@ -130,13 +130,14 @@ class Repository(private val context: Context) {
             MarketEvent(
                 it.long("id"), it.str("name").orEmpty(), it.str("location").orEmpty(), it.long("date"), it.str("notes").orEmpty(),
                 runCatching { Tariff.valueOf(it.str("tariff") ?: "STANDARD") }.getOrDefault(Tariff.STANDARD),
+                it.int("duration_days").coerceAtLeast(1),
             )
         }
 
     fun saveEvent(e: MarketEvent): Long {
         val cv = ContentValues().apply {
             put("name", e.name.trim()); put("location", e.location.trim()); put("date", e.date); put("notes", e.notes)
-            put("tariff", e.tariff.name)
+            put("tariff", e.tariff.name); put("duration_days", e.durationDays.coerceIn(1, 60))
         }
         val id = if (e.id == 0L) db.insert("events", null, cv)
         else { db.update("events", cv, "id=?", arrayOf(e.id.toString())); e.id }
@@ -316,6 +317,13 @@ class Repository(private val context: Context) {
         }
         notifyChanged()
     }
+
+    /** Quantités vendues par article (ventes payées), pour le tri « plus vendus ». */
+    fun soldByProduct(): Map<Long, Int> =
+        db.rawQuery(
+            "SELECT si.product_id AS pid, SUM(si.qty) AS n FROM sale_items si JOIN sales s ON s.id = si.sale_id " +
+                "WHERE s.status = 'PAID' AND si.product_id IS NOT NULL GROUP BY si.product_id", null,
+        ).mapRows { it.long("pid") to it.int("n") }.toMap()
 
     fun sale(id: Long): Sale? = sales(0, Long.MAX_VALUE).firstOrNull { it.id == id }
 

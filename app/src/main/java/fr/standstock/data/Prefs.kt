@@ -35,6 +35,14 @@ class Prefs(context: Context) {
         get() = sp.getString("label_size", "MEDIUM") ?: "MEDIUM"
         set(v) = sp.edit().putString("label_size", v).apply()
 
+    var caisseSort: String
+        get() = sp.getString("caisse_sort", "PRICE_ASC") ?: "PRICE_ASC"
+        set(v) = sp.edit().putString("caisse_sort", v).apply()
+
+    var articlesSort: String
+        get() = sp.getString("articles_sort", "NAME") ?: "NAME"
+        set(v) = sp.edit().putString("articles_sort", v).apply()
+
     var lastBackupAt: Long
         get() = sp.getLong("last_backup", 0L)
         set(v) = sp.edit().putLong("last_backup", v).apply()

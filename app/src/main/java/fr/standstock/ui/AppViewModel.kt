@@ -21,6 +21,8 @@ import fr.standstock.data.PriceTag
 import fr.standstock.data.QrPayload
 import fr.standstock.data.ScanTarget
 import fr.standstock.data.ShopInfo
+import fr.standstock.data.ProductSort
+import fr.standstock.print.SalesReportPdf
 import fr.standstock.data.Tariff
 import fr.standstock.print.ReceiptOptions
 import fr.standstock.print.ReceiptPdf
@@ -88,6 +90,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val activeTariff: StateFlow<Tariff> = combine(events, _activeEventId) { ev, id ->
         ev.firstOrNull { it.id == id }?.tariff ?: Tariff.STANDARD
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Tariff.STANDARD)
+
+    /** Quantités vendues par article, pour le tri « plus vendus ». */
+    val soldByProduct: StateFlow<Map<Long, Int>> = repo.version.map { repo.soldByProduct() }
+        .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private val _caisseSort = MutableStateFlow(runCatching { ProductSort.valueOf(prefs.caisseSort) }.getOrDefault(ProductSort.PRICE_ASC))
+    val caisseSort: StateFlow<ProductSort> = _caisseSort.asStateFlow()
+    fun setCaisseSort(s: ProductSort) { prefs.caisseSort = s.name; _caisseSort.value = s }
+
+    private val _articlesSort = MutableStateFlow(runCatching { ProductSort.valueOf(prefs.articlesSort) }.getOrDefault(ProductSort.NAME))
+    val articlesSort: StateFlow<ProductSort> = _articlesSort.asStateFlow()
+    fun setArticlesSort(s: ProductSort) { prefs.articlesSort = s.name; _articlesSort.value = s }
 
     val shopInfo: StateFlow<ShopInfo> = repo.version.map { repo.shopInfo() }
         .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, ShopInfo())
@@ -411,6 +425,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearMarketPrices() = viewModelScope.launch {
         withContext(Dispatchers.IO) { repo.clearMarketPrices() }
         toast("Prix marché effacés : le prix salon s'applique partout")
+    }
+
+    /** Rapport PDF A4 paysage des ventes filtrées (jour par jour sur toute la durée du marché sélectionné). */
+    suspend fun buildSalesReport(): File = withContext(Dispatchers.IO) {
+        val f = _filter.value
+        val event = f.eventId?.let { id -> events.value.firstOrNull { it.id == id } }
+        // Pour un marché, on prend toutes ses ventes, quelle que soit la période affichée
+        val sales = if (event != null) repo.sales(0, Long.MAX_VALUE, event.id) else filteredSales.value
+        SalesReportPdf.write(ctx, sales, event, f.period.label, repo.shopInfo())
     }
 
     suspend fun loadSale(id: Long): Sale? = withContext(Dispatchers.IO) { repo.sale(id) }

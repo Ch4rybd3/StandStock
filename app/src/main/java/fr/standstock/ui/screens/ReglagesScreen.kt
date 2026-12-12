@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -45,6 +46,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -136,7 +138,9 @@ private fun EventsSection(vm: AppViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(e.name, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        listOf(fmtDate(e.date), e.location, e.tariff.short).filter { it.isNotBlank() }.joinToString(" · "),
+                        listOf(
+                            fmtDate(e.date) + if (e.durationDays > 1) " (${e.durationDays} j)" else "", e.location, e.tariff.short,
+                        ).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -156,6 +160,7 @@ private fun EventsSection(vm: AppViewModel) {
         var notes by remember(e) { mutableStateOf(e.notes) }
         var date by remember(e) { mutableStateOf(e.date) }
         var tariff by remember(e) { mutableStateOf(e.tariff) }
+        var duration by remember(e) { mutableStateOf(e.durationDays) }
         var pickDate by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { editing = null },
@@ -165,9 +170,25 @@ private fun EventsSection(vm: AppViewModel) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Nom (ex. Marché de Noël de Colmar)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(location, { location = it }, label = { Text("Lieu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Date de début", style = MaterialTheme.typography.titleSmall)
                     OutlinedButton({ pickDate = true }, Modifier.fillMaxWidth()) {
                         Icon(Icons.Outlined.CalendarMonth, null); Spacer(Modifier.width(8.dp)); Text(fmtDay(date))
                     }
+                    Text("Durée", style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton({ duration = (duration - 1).coerceAtLeast(1) }, enabled = duration > 1) {
+                            Icon(Icons.Outlined.Remove, "Un jour de moins")
+                        }
+                        Text(
+                            "$duration jour${if (duration > 1) "s" else ""}", style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                        FilledTonalIconButton({ duration = (duration + 1).coerceAtMost(60) }) { Icon(Icons.Outlined.Add, "Un jour de plus") }
+                    }
+                    if (duration > 1) Text(
+                        "Jusqu'au ${fmtDay(date + (duration - 1) * 86_400_000L)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text("Type d'événement (tarif appliqué)", style = MaterialTheme.typography.titleSmall)
                     Tariff.entries.forEach { t ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +207,7 @@ private fun EventsSection(vm: AppViewModel) {
             },
             confirmButton = {
                 Button(
-                    { vm.saveEvent(e.copy(name = name, location = location, notes = notes, date = date, tariff = tariff), makeActive = e.id == 0L); editing = null },
+                    { vm.saveEvent(e.copy(name = name, location = location, notes = notes, date = date, tariff = tariff, durationDays = duration), makeActive = e.id == 0L); editing = null },
                     enabled = name.isNotBlank(),
                 ) { Text(if (e.id == 0L) "Créer et sélectionner" else "Enregistrer") }
             },

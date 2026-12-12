@@ -38,6 +38,19 @@ object CsvExport {
         sb.appendLine(row("TOTAL", paid.size.toString(), paid.sumOf { it.itemCount }.toString(),
             eur(paid.sumOf { it.discountCents }), eur(paid.sumOf { it.totalCents })))
 
+        // Récapitulatif par journée (carte / espèces / autre séparés)
+        val byDay = paid.groupBy { df.format(Date(it.createdAt)) }
+        if (byDay.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine(row(esc("RÉCAPITULATIF PAR JOUR")))
+            sb.appendLine(row("Jour", "Ventes", "Carte", "Espèces", "Autre", "Remises", "Total"))
+            byDay.forEach { (day, list) ->
+                fun m(pm: PayMethod) = eur(list.filter { it.method == pm }.sumOf { it.totalCents })
+                sb.appendLine(row(day, list.size.toString(), m(PayMethod.CARD), m(PayMethod.CASH), m(PayMethod.OTHER),
+                    eur(list.sumOf { it.discountCents }), eur(list.sumOf { it.totalCents })))
+            }
+        }
+
         val header = row("Date", "Heure", "Vente", "Marché", "Article", "Catégorie", "Quantité", "Prix unitaire",
             "Total ligne", "Paiement", "Statut", "Code SumUp")
 
